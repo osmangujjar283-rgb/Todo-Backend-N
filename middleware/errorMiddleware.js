@@ -2,7 +2,7 @@
 
 
 
-const logError = require("../utils/errorLogger");
+const logError = require("../utils/errorlogger");
 
 function sendErrorDev(err, res) {
     return res.status(err.statusCode || 500).json({
