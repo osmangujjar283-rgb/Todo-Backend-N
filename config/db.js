@@ -1,0 +1,37 @@
+
+// ///pool connection :::  mean ka ak bar connection bna lana hor ya connection har bar 
+// //automaticaly call ho ga //
+
+
+// const { Pool } = require("pg");
+
+// const pool = new Pool({
+//     user: "postgres",
+//     host: "localhost",
+    
+//     database: "todo_backend",
+//     password: process.env.DB_PASSWORD,
+//     port: 5432
+// });
+
+// module.exports = pool;
+
+
+require("dotenv").config();
+
+const { Pool } = require("pg");
+
+const database =
+    process.env.NODE_ENV === "test"
+        ? process.env.TEST_DB_NAME
+        : process.env.DB_NAME;
+
+const pool = new Pool({
+    user: "postgres",
+    host: "localhost",
+    database: database,
+    password: process.env.DB_PASSWORD,
+    port: 5432
+});
+
+module.exports = pool;

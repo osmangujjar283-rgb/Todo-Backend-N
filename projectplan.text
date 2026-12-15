@@ -1,0 +1,115 @@
+
+MY_TODO/
+│
+├── src/
+│   │
+│   ├── config/
+│   │   └── db.js
+│   │
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   └── todoController.js
+│   │
+│   ├── routes/
+│   │   ├── authRoutes.js
+│   │   └── todoRoutes.js
+│   │
+│   ├── middleware/
+│   │   ├── authMiddleware.js
+│   │   ├── validateMiddleware.js
+│   │   └── errorMiddleware.js
+│   │
+│   ├── models/
+│   │   ├── userModel.js
+│   │   └── todoModel.js
+│   │
+│   ├── services/
+│   │   ├── authService.js
+│   │   └── todoService.js
+│   │
+│   ├── app.js
+│   └── server.js
+│
+├── .env
+├── .gitignore
+├── package.json
+└── README.md
+
+
+Basic setup already done
+Topics:
+- Node.js project setup
+- NPM and package.json
+- CommonJS modules
+- require and module.exports
+- Project folder structure
+Deliverable: Proper Node.js project ready.
+
+Phase 2 — Todo CRUD
+CRUD completed
+Topics:
+- Create Todo
+- Read all Todos
+- Read Todo by ID
+- Update Todo
+- Delete Todo
+Deliverable: Working Todo CRUD functionality.
+
+Phase 3 — File System
+Needs final verification
+Topics:
+- fs module
+- readFile()
+- writeFile()
+- JSON.stringify()
+- JSON.parse()
+- Async/Await
+- Error handling
+Deliverable: Todos JSON file mein permanently save aur load hon.
+
+Phase 4 — Express.js
+Upcoming
+Topics:
+- Express server
+- Routes
+- Controllers
+- Middleware
+- Request and Response
+- HTTP methods
+- Status codes
+Deliverable: Todo CRUD through REST API.
+
+Phase 5 — PostgreSQL
+Upcoming
+Topics:
+- PostgreSQL installation
+- Database and tables
+- SQL queries
+- Primary key and Foreign key
+- SELECT, INSERT, UPDATE, DELETE
+- Node.js pg package
+- Database connection
+Deliverable: Todo data PostgreSQL mein permanently save ho.
+
+Phase 6 — Authentication
+Upcoming
+Topics:
+- Signup API
+- Login API
+- Password hashing with bcrypt
+- JWT generation
+- JWT verification
+- Protected routes
+Deliverable: Har user ka apna secure Todo account.
+
+Phase 7 — Professional Features
+Upcoming
+Topics:
+- Input validation
+- Centralized error handling
+- Security
+- Authorization
+- Postman testing
+- Unit and integration testing
+- Debugging
+Deliverable: Professional, tested and secure Todo Backend API.
