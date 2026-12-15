@@ -55,7 +55,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          psql -h localhost -U postgres -d todo_backend_test -f database/schema.sql
+          psql -h localhost -U postgres -d todo_backend_test -f config/database/schema.sql
 
 
       - name: Run Jest Tests
