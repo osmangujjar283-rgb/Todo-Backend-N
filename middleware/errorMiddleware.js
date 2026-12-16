@@ -1,7 +1,5 @@
 
 
-
-
 const logError = require("../utils/errorlogger");
 
 function sendErrorDev(err, res) {

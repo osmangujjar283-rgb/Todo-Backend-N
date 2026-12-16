@@ -101,6 +101,91 @@ beforeAll(async () => {
 }); // beforeAll yahan close hoga
 
 
+
+
+// //practice bro  //
+
+//   const request = require("supertest");
+//   const app = require("app");
+//   const pool  = require("../config/db")
+
+
+//   //initialze global variable //
+
+//   let userId
+//   let token
+//   let anotherUserId
+//   let anotherUsertoken
+//   let todoId 
+//   let todoTodeletedId
+//   let anotheruserTodoId
+//   let userEmail
+
+//   let todofordeletevarification
+
+
+
+//   //start before all//
+// beforeAll(async() =>{
+//     //create first user  with signup api //
+//     const userresponce = await request(app)
+//     .post("./api/auth/signup")
+//     .send({
+//         name : " test users",
+//         email : userEmail,
+//         password : "test1235 "
+//     })
+//     expect(userresponce.statusCode).toBe(201);
+
+//     userId  = userresponce.body.user.id;
+//     token = userresponce.body.token
+
+// })
+
+// //creaate another user//
+// const  anotheruserresponce = await request(app)
+
+// .post("/api/auth/signup")
+// .send({
+//     name : "anotheruser",
+//     email : `anotheruser_${Date.now()}@example.com`
+// })
+// expect(anotheruserresponce.statusCode).toBe(201);
+
+// anotherUserId = anotheruserresponce.body.user.id
+// anotherUsertoken = anotheruserresponce.body.token
+
+
+// //create  todo  with  api//
+
+// const  responcetodo = await  request (app)
+
+// .post("/api/todo")
+// .set("Authorization ", `Baerer${token}`)
+
+// .send({
+//     title : " learn node js "
+
+// })
+
+// expect(responcetodo.statusCode).toBe(201)
+
+// todoId = responcetodo.body.id
+
+// //create another user  todo //
+
+// const  anotheruserstodo = await request(app)
+
+// .post("/api/todos")
+// .set("Authorization",`Baerer ${token}`)
+
+// .send({
+//     title :" learn javasecrept "
+// })
+
+// expect(anotheruserstodo.statusCode).toBe(201)
+
+
 // 1. Root route
 test("GET / should return Todo Backend", async () => {
 

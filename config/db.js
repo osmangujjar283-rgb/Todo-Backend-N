@@ -39,21 +39,33 @@
 
 
 
-require("dotenv").config();
+// require("dotenv").config();
 
-const { Pool } = require("pg");
+// const { Pool } = require("pg");
 
-const database =
-    process.env.NODE_ENV === "test"
-        ? process.env.TEST_DB_NAME
-        : process.env.DB_NAME;
+// const database =
+//     process.env.NODE_ENV === "test"
+//         ? process.env.TEST_DB_NAME
+//         : process.env.DB_NAME;
+
+// const pool = new Pool({
+//     user: "postgres",
+//     host: process.env.DB_HOST || "localhost",
+//     database: database,
+//     password: process.env.DB_PASSWORD,
+//     port: 5432
+// });
+
+// module.exports = pool;
+
 
 const pool = new Pool({
-    user: "postgres",
+    user: process.env.DB_USER || "postgres",
     host: process.env.DB_HOST || "localhost",
     database: database,
     password: process.env.DB_PASSWORD,
-    port: 5432
+    port: Number(process.env.DB_PORT) || 5432,
+    ssl: process.env.NODE_ENV === "production"
+        ? { rejectUnauthorized: false }
+        : false
 });
-
-module.exports = pool;
