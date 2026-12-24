@@ -1,45 +1,47 @@
 
+const { json } = require("express");
 const {
     getTodos,
     getTodoById,
     addTodo,
     updateTodo,
     deleteTodo,
-    
-    getTodosWithUsers :fetchTodoWithUser,
-    LGgetTodosWithUsers : LGfetchTodoWithUser,
-    RGgetTodosWithUsers : RGfetchTodoWithUser,
+    editTodo,
+
+    getTodosWithUsers: fetchTodoWithUser,
+    LGgetTodosWithUsers: LGfetchTodoWithUser,
+    RGgetTodosWithUsers: RGfetchTodoWithUser,
     getTodoStats,
     getUserTodoStats,
     completeTodoWithTransaction
-    
+
 
 } = require("../index");
 const AppError = require("../utils/AppError");
 
 // GET ALL TODOS
- async function getAllTodos(req, res) {
-    try{
-        const Alltodos =  await getTodos();
-        
+async function getAllTodos(req, res) {
+    try {
+        const Alltodos = await getTodos();
+
 
 
         const todos = Alltodos.filter(todo => todo.user_id === req.user.id);
 
-    res.status(200).json({
-        message: "todo fetch succfully",
-        todos: todos
-    });
-}catch(error){
-    next(error)
+        res.status(200).json({
+            message: "todo fetch succfully",
+            todos: todos
+        });
+    } catch (error) {
+        next(error)
 
-}
+    }
 }
 
 // CREATE TODO
 async function createTodo(req, res, next) {
     try {
-        const { title } = req.body;
+        const { title, priority } = req.body;
 
 
         if (
@@ -48,11 +50,30 @@ async function createTodo(req, res, next) {
         ) {
             throw new AppError("Title must bi a non empy string", 400)
         }
+            //priority validation//
+           const allPriority = ["low", "medium", "high"];
 
-        const todo = await addTodo(
-            title.trim(),
-            req.user.id
-        );
+            if(!allPriority.includes(priority)){
+                throw new AppError("invalid priority",400)
+            }
+
+            const todo = await addTodo(
+                title.trim(),
+                req.user.id,priority
+            );
+        // // Priority validation
+        // const allowedPriorities = ["low", "medium", "high"];
+
+        // const cleanPriority = priority?.trim().toLowerCase();
+
+        // if (!allowedPriorities.includes(cleanPriority)) {
+        //     throw new AppError("Invalid priority", 400);
+        // }
+        // const todo = await addTodo(
+        //     title.trim(),
+        //     req.user.id,
+        //     cleanPriority
+        // );
 
         return res.status(201).json({
             success: true,
@@ -71,7 +92,7 @@ async function createTodo(req, res, next) {
 //clean rha ga and duplicatetion khatm ho gi 
 //..1  costomMiddleware apperror.js and errorMIDDLEWARE GLOBAL ERROR HANDLER 
 //centr;ized midleware 
- async function getSingleTodo(req, res, next) {
+async function getSingleTodo(req, res, next) {
     try {
         const id = Number(req.params.id);
 
@@ -79,7 +100,7 @@ async function createTodo(req, res, next) {
             throw new AppError("Invalid Todo ID", 400);
         }
 
-        const todo =  await getTodoById(id);
+        const todo = await getTodoById(id);
 
         if (!todo) {
             throw new AppError("Todo not found", 404);
@@ -106,7 +127,7 @@ async function completeTodo(req, res, next) {
             throw new AppError("Invalid todo id", 400);
         }
 
-        const todo =  await getTodoById(id);
+        const todo = await getTodoById(id);
 
         if (!todo) {
             throw new AppError("todo not found::", 404);
@@ -129,7 +150,55 @@ async function completeTodo(req, res, next) {
     }
 }
 
+//edit  todo//
 
+async function editTodoController(req, res, next) {
+
+    try {
+        //recive  user request//
+
+        const id = Number(req.params.id);
+        const { title, priority } = req.body;
+
+        //ID VALIDATION CHECK//
+        if (!Number.isInteger(id) || id <= 0) {
+            throw new AppError("invalid todo id ", 400)
+        }
+
+        //TITLE VALIDATION//
+        if (typeof title !== "string" || !title.trim()) {
+
+            throw new AppError("title  must  bi an non empty string  ", 400)
+        }
+
+        //Get  todo  //
+        const todo = await getTodoById(id);
+
+        //todo validation check//
+        if (!todo) {
+            throw new AppError("todo not found", 404)
+        }
+
+        //user validation check //
+        if (todo.user_id !== req.user.id) {
+
+            throw new AppError("cannot  update  this todo", 403)
+        }
+
+        //edit  todo //
+        const updateToodo = await editTodo(id, title.trim(), priority);
+
+        return res.status(200).json({
+            "success": true,
+            message: "  successfuly ubdate todo",
+            todo: updateToodo
+
+        })
+    } catch (error) {
+        next(error)
+    }
+
+}
 // DELETE TODO
 async function removeTodo(req, res, next) {
     try {
@@ -141,7 +210,7 @@ async function removeTodo(req, res, next) {
         if (!Number.isInteger(id) || id <= 0) {
             throw new AppError("invalid todo id", 400);
         }
-        const todo =  await getTodoById(id);
+        const todo = await getTodoById(id);
         //mtlab ager    jis todo ko user na manga ha wo   todo  create nhi ya us todo ki id 
         //match nhi krti to    not found //
 
@@ -177,7 +246,7 @@ function getcurrentusr(req, res) {
 
 
 ///GET SINGLE  TODO WITH USER  USING INNER JOIN //
- 
+
 // async function  getTodosWithUsers(req ,res,next) {
 //     try{
 //         console.log("todo started ")
@@ -192,12 +261,12 @@ function getcurrentusr(req, res) {
 //         console.log("ERROROROROR")
 //         next(error)
 //     };
-    
+
 // }
 
 async function getTodosWithUsers(req, res, next) {
     try {
-        
+
 
         const todos = await fetchTodoWithUser();
 
@@ -214,37 +283,37 @@ async function getTodosWithUsers(req, res, next) {
 }
 
 //left join  controller function //
-async function LGgetTodoWithUser(req ,res ,next) {
-    try{
-        const todos =await LGfetchTodoWithUser();
+async function LGgetTodoWithUser(req, res, next) {
+    try {
+        const todos = await LGfetchTodoWithUser();
 
         return res.status(200).json({
-            success : true,
-            message :"  LEFT JOIN IS WORKING ",
-            todos : todos
+            success: true,
+            message: "  LEFT JOIN IS WORKING ",
+            todos: todos
         })
 
-    }catch(error){
-        console.log("JOIN LEFT CONTROLLER  ERROR ",error);
+    } catch (error) {
+        console.log("JOIN LEFT CONTROLLER  ERROR ", error);
         next(error)
     };
-    
+
 }
-async function  RGgetTodosWithUsers(req , res ,next) {
-    try{
+async function RGgetTodosWithUsers(req, res, next) {
+    try {
 
-        const todos =  RGfetchTodoWithUser();
-         return res.status(200).json({
-            success : true,
-            message : "  RIGHT join is working bro ",
-            todos : todos
-         });
+        const todos = RGfetchTodoWithUser();
+        return res.status(200).json({
+            success: true,
+            message: "  RIGHT join is working bro ",
+            todos: todos
+        });
 
-    }catch(error){
-        console.log("JOIN RIGHT CONTROLLER ERROR ",error);
+    } catch (error) {
+        console.log("JOIN RIGHT CONTROLLER ERROR ", error);
         next(error)
     };
-    
+
 }
 //  HAVING  USE  IN THIS FUNCTION//
 async function getTodoStatistics(req, res, next) {
@@ -261,18 +330,18 @@ async function getTodoStatistics(req, res, next) {
         next(error);
     }
 }
-async function  getSINGLEuserStats(req ,res ,next) {
-    try{
-        const todos = await  getUserTodoStats();
+async function getSINGLEuserStats(req, res, next) {
+    try {
+        const todos = await getUserTodoStats();
         return res.status(200).json({
-            success:true,
+            success: true,
             message: "  statistic  single user fetch ",
-            todos : todos
+            todos: todos
         });
-    }catch(error){
+    } catch (error) {
         next(error)
     };
-    
+
 }
 
 
@@ -309,6 +378,7 @@ module.exports = {
     createTodo,
     getSingleTodo,
     completeTodo,
+    editTodoController,
     removeTodo,
     getcurrentusr,
     getTodosWithUsers,

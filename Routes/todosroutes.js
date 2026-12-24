@@ -9,6 +9,7 @@ const {
     getSingleTodo,
     completeTodo,
     removeTodo,
+    editTodoController,
     getTodosWithUsers,
     LGgetTodoWithUser,
     RGgetTodosWithUsers,
@@ -24,6 +25,7 @@ router.get("/statistics", getTodoStatistics);
 router.get("/userStatistic",getSINGLEuserStats);
 router.get("/", getAllTodos);
 router.patch("/:id/complete-transaction",completeTodoTransactionController);
+router.patch("/:id",editTodoController);
 
 router.post("/", createTodo);
 

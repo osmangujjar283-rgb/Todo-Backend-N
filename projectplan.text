@@ -113,3 +113,28 @@ Topics:
 - Unit and integration testing
 - Debugging
 Deliverable: Professional, tested and secure Todo Backend API.
+
+
+//Frontend//
+
+
+Technology stack
+- React.js
+- JavaScript
+- Vite
+- React Router
+- Axios
+- CSS
+- Existing Node.js + Express API
+//Frontend//
+Hamara development roadmap
+1. React project setup
+2. Components and Props
+3. State and Events
+4. React Router
+5. Login and Signup UI
+6. Axios API integration
+7. JWT authentication
+8. Todo CRUD dashboard
+9. Protected routes
+10. Frontend deployment

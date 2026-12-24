@@ -12,7 +12,8 @@ CREATE TABLE todos (
     title VARCHAR NOT NULL,
     completed BOOLEAN DEFAULT FALSE,
     user_id INTEGER NOT NULL REFERENCES users(id),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    priority VARCHAR NOT NULL DEFAULT 'medium'
 );
 
 CREATE TABLE refresh_tokens (

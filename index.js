@@ -7,13 +7,13 @@ const pool = require("./config/db.js");
 
 // // 1. ADD TODO
 
-async function addTodo(title, userId) {
+async function addTodo(title, userId,priority) {
     try {
         const result = await pool.query(
-            `INSERT INTO todos (title, user_id)
-             VALUES ($1, $2)
+            `INSERT INTO todos (title, user_id,priority)
+             VALUES ($1, $2,$3)
              RETURNING *`,
-            [title, userId]
+            [title, userId,priority]
         );
 
         return result.rows[0];
@@ -68,6 +68,20 @@ async function updateTodo(id) {
     return result.rows[0] || null;
 }
 
+
+
+async function editTodo(id, title ,priority) {
+    const result = await pool.query(
+        `UPDATE todos
+         SET title = $1,
+         priority = $2
+         WHERE id = $3
+         RETURNING *`,
+        [title, priority,id]
+    );
+
+    return result.rows[0] || null;
+}
 
 
 
@@ -235,47 +249,6 @@ async function completeTodoWithTransaction(userId, todoId) {
 
 
 
-// //REFRESH TOKEN HASH SAVE IN DATA BASEE//
-// async function saveRefreshToken(userId, tokenHash) {
-
-//     const result = await pool.query(
-//         `INSERT INTO refresh_tokens
-//         (user_id, token_hash, expires_at)
-//         VALUES ($1, $2, $3)
-//         RETURNING *`,
-
-//         [
-//             userId,
-//             tokenHash,
-//             new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-//         ]
-//     );
-
-//     return result.rows[0];
-// }
-// async function getRefreshToken(tokenHash) {
-//     const result = await pool.query(
-//         `SELECT *
-//          FROM refresh_tokens
-//          WHERE token_hash = $1
-//          AND revoked_at IS NULL
-//          AND expires_at > NOW()`,
-//         [tokenHash]
-//     );
-
-//     return result.rows[0];
-// }
-// async function revokeRefreshToken(tokenHash) {
-//     await pool.query(
-//         `UPDATE refresh_tokens
-//          SET revoked_at = NOW()
-//          WHERE token_hash = $1`,
-//         [tokenHash]
-//     );
-// }
-
-
-
 //DATABASE TRANSECTION PROPERTY USE  TO MANAGE JWT AUTH//
 
 async function getClient() {
@@ -364,6 +337,7 @@ module.exports = {
     addTodo,
     getTodos,
     updateTodo,
+    editTodo,
     deleteTodo,
     getTodoById,
     getTodosWithUsers,
