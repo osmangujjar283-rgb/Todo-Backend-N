@@ -23,7 +23,7 @@ app.use(helmet());
 app.use(cors({
     origin: [
         "http://localhost:5173",
-        "https://todo-frontend-epnd.vercel.app"
+        "https://todo-frontend-scjz.vercel.app"
     ],
     credentials: true
 }));
