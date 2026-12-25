@@ -1,4 +1,13 @@
 
+jest.mock("../middleware/ratelimiter", () => ({
+    loginlimiter: (req, res, next) => next()
+}));
+
+jest.mock("../utils/emailService", () => {
+    return jest.fn().mockResolvedValue({
+        id: "test-email-id"
+    });
+});
 const request = require("supertest");
 const app = require("../app");
 const pool = require("../config/db");
@@ -18,10 +27,14 @@ let userEmail;
 let todoForDeleteVerificationId;
 
 // Setup: Create test users and todos
+// Setup: Create test users and todos
 beforeAll(async () => {
+
     userEmail = `testuser_${Date.now()}@example.com`;
 
-    // Create first user through Signup API
+    const anotherEmail = `anotheruser_${Date.now()}@example.com`;
+
+    // Create first user
     const userResponse = await request(app)
         .post("/api/auth/signup")
         .send({
@@ -32,22 +45,62 @@ beforeAll(async () => {
 
     expect(userResponse.statusCode).toBe(201);
 
-    userId = userResponse.body.user.id;
-    token = userResponse.body.token;
+    // Verify first test user in test database
+    const firstUser = await pool.query(
+        `UPDATE users
+         SET email_verified = true
+         WHERE email = $1
+         RETURNING id`,
+        [userEmail]
+    );
 
-    // Create second user through Signup API
+    userId = firstUser.rows[0].id;
+
+    // Login first user
+    const loginResponse = await request(app)
+        .post("/api/auth/login")
+        .send({
+            email: userEmail,
+            password: "TestPassword123"
+        });
+
+    expect(loginResponse.statusCode).toBe(200);
+
+    token = loginResponse.body.token;
+
+    // Create second user
     const anotherUserResponse = await request(app)
         .post("/api/auth/signup")
         .send({
             name: "Another Test User",
-            email: `anotheruser_${Date.now()}@example.com`,
+            email: anotherEmail,
             password: "TestPassword123"
         });
 
     expect(anotherUserResponse.statusCode).toBe(201);
 
-    anotherUserId = anotherUserResponse.body.user.id;
-    anotherToken = anotherUserResponse.body.token;
+    // Verify second test user
+    const secondUser = await pool.query(
+        `UPDATE users
+         SET email_verified = true
+         WHERE email = $1
+         RETURNING id`,
+        [anotherEmail]
+    );
+
+    anotherUserId = secondUser.rows[0].id;
+
+    // Login second user
+    const anotherLoginResponse = await request(app)
+        .post("/api/auth/login")
+        .send({
+            email: anotherEmail,
+            password: "TestPassword123"
+        });
+
+    expect(anotherLoginResponse.statusCode).toBe(200);
+
+    anotherToken = anotherLoginResponse.body.token;
 
     // Create first user's Todo
     const todoResponse = await request(app)
