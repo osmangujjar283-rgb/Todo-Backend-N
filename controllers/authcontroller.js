@@ -159,6 +159,7 @@ async function signup(req, res, next) {
         });
 
     } catch (error) {
+        console.error("SIGNUP ACTUAL ERROR:", error);
         next(error);
     }
 }
