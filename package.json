@@ -4,9 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-  "start": "node server.js",
-  "test": "cross-env NODE_ENV=test jest"
-},
+    "start": "node server.js",
+    "test": "cross-env NODE_ENV=test jest"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -19,9 +19,11 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "express-validator": "^7.3.2",
+    "google-auth-library": "^11.4.1",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "resend": "^6.51.2"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",

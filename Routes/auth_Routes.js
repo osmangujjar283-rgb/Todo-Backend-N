@@ -5,7 +5,9 @@ const {
     signup,
     login,
     refresh,
-    logout
+    logout,
+    verifyEmail,
+    googleAuth
 } = require("../controllers/authcontroller");
 
 
@@ -31,6 +33,12 @@ router.post("/login", loginlimiter, login);
 router.post("/refresh", refresh);
 //logout  //
 // router.post("/logout", logout);
+
+// Email Verification API
+router.get("/verify-email", verifyEmail);
+
+// Google Authentication API
+router.post("/google", loginlimiter, googleAuth);
 
 module.exports = router;
 

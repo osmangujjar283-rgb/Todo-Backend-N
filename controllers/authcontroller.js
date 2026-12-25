@@ -4,14 +4,95 @@ const bcrypt = require("bcryptjs");
 const generateToken = require("../config/jwt");
 const AppError = require("../utils/AppError");
 const crypto = require("crypto");
+const { OAuth2Client } = require("google-auth-library");
 
 const { saveRefreshToken, getRefreshToken, revokeRefreshToken, logoutRefreshToken, getClient, revokeAllUserTokens } = require("../index");
 const {
     generateRefreshToken
 } = require("../utils/tokenUtils");
-const { trace } = require("console");
+const sendVerificationEmail = require("../utils/emailService");
+const generateVerificationToken = require("../utils/emailVerification");
 
 
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
+async function googleAuth(req, res, next) {
+    try {
+        const { credential } = req.body;
+
+        if (!credential) {
+            return next(
+                new AppError("Google credential is required", 400)
+            );
+        }
+
+        const ticket = await googleClient.verifyIdToken({
+            idToken: credential,
+            audience: process.env.GOOGLE_CLIENT_ID
+        });
+
+        const payload = ticket.getPayload();
+        if (!payload || !payload.email_verified) {
+            return next(
+                new AppError("Google email is not verified", 403)
+            );
+        }
+
+        const { sub, email, name } = payload;
+        const result = await pool.query(
+            "SELECT id, name, email FROM users WHERE google_id = $1",
+            [sub]
+        );
+
+        let user = result.rows[0];
+        if (!user) {
+            const existingUser = await pool.query(
+                "SELECT id FROM users WHERE email = $1",
+                [email]
+            );
+            const newUser = await pool.query(
+                `INSERT INTO users
+                (name, email, password, google_id, provider, email_verified)
+                VALUES ($1, $2, NULL, $3, 'google', TRUE)
+                RETURNING id, name, email`,
+                [name || email, email, sub]
+            );
+
+            user = newUser.rows[0];
+
+            if (existingUser.rows.length > 0) {
+                return next(
+                    new AppError(
+                        "Email already registered. Please use your original login method.",
+                        409
+                    )
+                );
+            }
+        }
+        const token = generateToken(user.id);
+        const { refreshToken, tokenHash } = generateRefreshToken();
+
+        await saveRefreshToken(user.id, tokenHash);
+        res.cookie("refreshToken", refreshToken, {
+            httpOnly: true,
+            secure: process.env.NODE_ENV === "production",
+            sameSite: "strict",
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
+        res.status(200).json({
+            status: "success",
+            token,
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email
+            }
+        });
+
+    } catch (error) {
+        next(error);
+    }
+}
 async function signup(req, res, next) {
     try {
         // 1. Get user data
@@ -24,11 +105,13 @@ async function signup(req, res, next) {
             );
         }
 
+
         // 3. Check existing user
         const existingUser = await pool.query(
             "SELECT id FROM users WHERE email = $1",
             [email]
         );
+        console.log("Existing user:", existingUser.rows);
 
         if (existingUser.rows.length > 0) {
             return next(
@@ -39,44 +122,46 @@ async function signup(req, res, next) {
         // 4. Hash password
         const hashedPassword = await bcrypt.hash(password, 12);
 
-        // 5. Save user in PostgreSQL
+        // 5. Save new user as unverified
         const result = await pool.query(
-            `INSERT INTO users (name, email, password)
-             VALUES ($1, $2, $3)
+            `INSERT INTO users (name, email, password, email_verified)
+             VALUES ($1, $2, $3, $4)
              RETURNING id, name, email, created_at`,
-            [name, email, hashedPassword]
+            [name, email, hashedPassword, false]
         );
 
         const user = result.rows[0];
 
-        // 6. Generate JWT using actual database ID
-        const token = generateToken(user.id);
-        // 7. Generate Refresh Token
-        const { refreshToken, tokenHash } = generateRefreshToken();
+        // 6. Generate verification token
+        const { token, tokenHash } = generateVerificationToken();
 
-        // 8. Save hashed Refresh Token in PostgreSQL
-        await saveRefreshToken(user.id, tokenHash);
+        // 7. Set token expiry (15 minutes)
+        await pool.query(
+            `INSERT INTO email_verification_tokens
+             (user_id, token_hash, expires_at)
+             VALUES ($1, $2, NOW() + INTERVAL '15 minutes')`,
+            [user.id, tokenHash]
+        );
 
-        //
-        res.cookie("refreshToken", refreshToken, {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            maxAge: 7 * 24 * 60 * 60 * 1000
-        });
+        // 8. Create verification URL
+        const backendUrl = process.env.BACKEND_URL || "http://localhost:3000";
 
-        // 7. Send response
+        const verificationUrl =
+            `${backendUrl}/api/auth/verify-email?token=${token}`;
+
+        // 9. Send verification email
+        await sendVerificationEmail(email, verificationUrl);
+
+        // 10. Send response
         res.status(201).json({
             status: "success",
-            token,
-            user
+            message: "Account created. Please check your email to verify your account."
         });
 
     } catch (error) {
         next(error);
     }
 }
-
 
 
 
@@ -94,7 +179,7 @@ async function login(req, res, next) {
 
         // 2. Find existing user
         const result = await pool.query(
-            `SELECT id, name, email, password
+            `SELECT id, name, email, password,email_verified
              FROM users
              WHERE email = $1`,
             [email]
@@ -117,6 +202,12 @@ async function login(req, res, next) {
         if (!isPasswordCorrect) {
             return next(
                 new AppError("Invalid email or password", 401)
+            );
+        }
+        // Check email verification
+        if (!user.email_verified) {
+            return next(
+                new AppError("Please verify your email before logging in", 403)
             );
         }
 
@@ -151,7 +242,65 @@ async function login(req, res, next) {
         next(error);
     }
 }
+async function verifyEmail(req, res, next) {
+    try {
+        // 1. Get token from URL
+        const { token } = req.query;
 
+        if (!token) {
+            return next(
+                new AppError("Verification token is required", 400)
+            );
+        }
+
+        // 2. Hash received token
+        const tokenHash = crypto
+            .createHash("sha256")
+            .update(token)
+            .digest("hex");
+
+        // 3. Find token in database
+        const result = await pool.query(
+            `SELECT id, user_id
+             FROM email_verification_tokens
+             WHERE token_hash = $1
+             AND expires_at > NOW()`,
+            [tokenHash]
+        );
+
+        if (result.rows.length === 0) {
+            return next(
+                new AppError("Invalid or expired verification link", 400)
+            );
+        }
+
+        const verification = result.rows[0];
+
+        // 4. Verify user email
+        await pool.query(
+            `UPDATE users
+             SET email_verified = TRUE
+             WHERE id = $1`,
+            [verification.user_id]
+        );
+
+        // 5. Delete used verification token
+        await pool.query(
+            `DELETE FROM email_verification_tokens
+             WHERE user_id = $1`,
+            [verification.user_id]
+        );
+
+        // 6. Send success response
+        res.status(200).json({
+            status: "success",
+            message: "Email verified successfully. You can now log in."
+        });
+
+    } catch (error) {
+        next(error);
+    }
+}
 
 async function logout(req, res, next) {
     try {
@@ -164,7 +313,7 @@ async function logout(req, res, next) {
                 .createHash("sha256")
                 .update(refreshToken)
                 .digest("hex");
-                console.log("REFRESH HASH:", tokenHash);
+            console.log("REFRESH HASH:", tokenHash);
 
             // 3. Revoke Refresh Token
             await logoutRefreshToken(tokenHash);
@@ -223,7 +372,7 @@ async function refresh(req, res, next) {
             throw new AppError("Invalid refresh token.", 401);
         }
 
-        
+
         if (storedToken.revoked_at) {
 
             // Revoke all active refresh tokens belonging to this user
@@ -308,4 +457,4 @@ async function refresh(req, res, next) {
 
 
 
-module.exports = { signup, login, refresh, logout }
+module.exports = { signup, login, refresh, logout, verifyEmail,googleAuth }
