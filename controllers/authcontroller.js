@@ -193,6 +193,13 @@ async function login(req, res, next) {
         }
 
         const user = result.rows[0];
+        //check   if user have  a password //
+
+        if(!user.password){
+            return next(
+                new AppError("This  account  use  google login .Please login with google",401)
+            );
+        }
 
         // 3. Compare password with stored hash
         const isPasswordCorrect = await bcrypt.compare(
@@ -309,6 +316,7 @@ async function logout(req, res, next) {
         const refreshToken = req.cookies?.refreshToken;
 
         if (refreshToken) {
+            
             // 2. Hash Refresh Token
             const tokenHash = crypto
                 .createHash("sha256")
