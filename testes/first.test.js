@@ -1,4 +1,6 @@
 
+const bcrypt = require("bcryptjs");
+
 jest.mock("../middleware/ratelimiter", () => ({
     loginlimiter: (req, res, next) => next()
 }));
@@ -562,6 +564,648 @@ test("GET /api/todos/:id should return 404 after Todo is deleted", async () => {
         .set("Authorization", `Bearer ${token}`);
 
     expect(getResponse.statusCode).toBe(404);
+});
+
+test("POST /api/auth/verify-email should verify email with correct OTP", async () => {
+
+    const testEmail = `otp_test_${Date.now()}@example.com`;
+    const testOTP = "123456";
+
+    // Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "OTP Test User",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // Get user ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // Hash OTP
+    const otpHash = await bcrypt.hash(testOTP, 12);
+
+    // Save OTP in database
+    await pool.query(
+        `INSERT INTO email_verification_otps
+     (user_id, otp_hash, expires_at)
+     VALUES ($1, $2, NOW() + INTERVAL '5 minutes')
+     ON CONFLICT (user_id)
+     DO UPDATE SET
+        otp_hash = EXCLUDED.otp_hash,
+        expires_at = EXCLUDED.expires_at,
+        attempts = 0,
+        used_at = NULL`,
+        [testUserId, otpHash]
+    );
+
+    // Verify OTP
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: testOTP
+        });
+
+    expect(response.statusCode).toBe(200);
+
+    expect(response.body.message).toBe(
+        "Email verified successfully. You can now log in."
+    );
+
+    // Check database
+    const result = await pool.query(
+        "SELECT email_verified FROM users WHERE id = $1",
+        [testUserId]
+    );
+
+    expect(result.rows[0].email_verified).toBe(true);
+});
+//////..........////
+
+test("POST /api/auth/verify-email should reject incorrect OTP", async () => {
+
+    const testEmail = `wrong_otp_${Date.now()}@example.com`;
+    const correctOTP = "123456";
+    const wrongOTP = "654321";
+
+    // 1. Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Wrong OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Get user ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // 3. Hash correct OTP
+    const otpHash = await bcrypt.hash(correctOTP, 12);
+
+    // 4. Save OTP
+    await pool.query(
+        `UPDATE email_verification_otps
+         SET otp_hash = $1,
+             expires_at = NOW() + INTERVAL '5 minutes',
+             attempts = 0,
+             used_at = NULL
+         WHERE user_id = $2`,
+        [otpHash, testUserId]
+    );
+
+    // 5. Submit incorrect OTP
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: wrongOTP
+        });
+
+    // 6. Check API response
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Invalid OTP");
+
+    // 7. Check attempts in database
+    const result = await pool.query(
+        `SELECT otp.attempts, u.email_verified
+         FROM email_verification_otps otp
+         JOIN users u ON u.id = otp.user_id
+         WHERE u.id = $1`,
+        [testUserId]
+    );
+
+    expect(result.rows[0].attempts).toBe(1);
+    expect(result.rows[0].email_verified).toBe(false);
+});
+//...........///
+test("POST /api/auth/verify-email should reject expired OTP", async () => {
+
+    const testEmail = `expired_otp_${Date.now()}@example.com`;
+
+    // 1. Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Expired OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Get user ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // 3. Expire existing OTP manually
+    await pool.query(
+        `UPDATE email_verification_otps
+         SET expires_at = NOW() - INTERVAL '1 minute'
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    // 4. Submit OTP
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: "123456"
+        });
+
+    // 5. Check response
+    expect(response.statusCode).toBe(400);
+
+    expect(response.body.message).toBe(
+        "OTP has expired. Please request a new OTP."
+    );
+
+    // 6. Check email remains unverified
+    const result = await pool.query(
+        "SELECT email_verified FROM users WHERE id = $1",
+        [testUserId]
+    );
+
+    expect(result.rows[0].email_verified).toBe(false);
+});
+
+
+
+///.....///
+
+test("POST /api/auth/verify-email should block after 5 incorrect attempts", async () => {
+
+    const testEmail = `max_attempts_${Date.now()}@example.com`;
+
+    // 1. Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Maximum Attempts Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Get user ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // 3. Set attempts to 5
+    await pool.query(
+        `UPDATE email_verification_otps
+         SET attempts = 5,
+             expires_at = NOW() + INTERVAL '5 minutes'
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    // 4. Submit OTP
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: "123456"
+        });
+
+    // 5. Check response
+    expect(response.statusCode).toBe(429);
+
+    expect(response.body.message).toBe(
+        "Too many incorrect attempts. Please request a new OTP."
+    );
+
+    // 6. Verify attempts remain 5
+    const result = await pool.query(
+        `SELECT attempts
+         FROM email_verification_otps
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    expect(result.rows[0].attempts).toBe(5);
+});
+
+///.....////
+test("POST /api/auth/resend-otp should resend OTP successfully", async () => {
+
+    const testEmail = `resend_otp_${Date.now()}@example.com`;
+
+    // 1. Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Resend OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Make sure cooldown has passed
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    await pool.query(
+        `UPDATE email_verification_otps
+         SET created_at = NOW() - INTERVAL '2 minutes'
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    // 3. Request new OTP
+    const response = await request(app)
+        .post("/api/auth/resend-otp")
+        .send({
+            email: testEmail
+        });
+
+    // 4. Check response
+    expect(response.statusCode).toBe(200);
+
+    // 5. Check OTP record updated
+    const otpResult = await pool.query(
+        `SELECT attempts, used_at, expires_at
+         FROM email_verification_otps
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    expect(otpResult.rows[0].attempts).toBe(0);
+    expect(otpResult.rows[0].used_at).toBeNull();
+    expect(new Date(otpResult.rows[0].expires_at).getTime())
+        .toBeGreaterThan(Date.now());
+});
+
+//.....
+
+
+
+test("POST /api/auth/resend-otp should reject request during cooldown", async () => {
+
+    const testEmail = `cooldown_${Date.now()}@example.com`;
+
+    // 1. Create test user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Cooldown Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Get user's ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // 3. Get current OTP creation time
+    const beforeResult = await pool.query(
+        `SELECT created_at
+         FROM email_verification_otps
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    const oldCreatedAt = beforeResult.rows[0].created_at;
+
+    // 4. Request another OTP immediately
+    const response = await request(app)
+        .post("/api/auth/resend-otp")
+        .send({
+            email: testEmail
+        });
+
+    // 5. Check cooldown response
+    expect(response.statusCode).toBe(429);
+
+    // 6. Confirm OTP was not regenerated
+    const afterResult = await pool.query(
+        `SELECT created_at
+         FROM email_verification_otps
+         WHERE user_id = $1`,
+        [testUserId]
+    );
+
+    expect(afterResult.rows[0].created_at.getTime())
+        .toBe(oldCreatedAt.getTime());
+});
+test("POST /api/auth/resend-otp should reject missing email", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/resend-otp")
+        .send({});
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Email is required");
+});
+
+//......//
+test("POST /api/auth/resend-otp should reject unknown email", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/resend-otp")
+        .send({
+            email: `unknown_${Date.now()}@example.com`
+        });
+
+    expect(response.statusCode).toBe(404);
+    expect(response.body.message).toBe("User not found");
+});
+test("POST /api/auth/resend-otp should reject already verified user", async () => {
+
+    const testEmail = `verified_${Date.now()}@example.com`;
+
+    // 1. Create user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Verified Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Mark user as verified
+    await pool.query(
+        `UPDATE users
+         SET email_verified = TRUE
+         WHERE email = $1`,
+        [testEmail]
+    );
+
+    // 3. Request OTP again
+    const response = await request(app)
+        .post("/api/auth/resend-otp")
+        .send({
+            email: testEmail
+        });
+
+    // 4. Check response
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Email is already verified");
+});
+
+//.......//
+test("POST /api/auth/verify-email should reject missing email", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            otp: "123456"
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Email and OTP are required");
+});
+
+test("POST /api/auth/verify-email should reject missing OTP", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: `missing_otp_${Date.now()}@example.com`
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Email and OTP are required");
+});
+
+
+///....////
+
+test("POST /api/auth/verify-email should reject invalid OTP format", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: "test@example.com",
+            otp: "12345"
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("OTP must be a 6-digit number");
+});
+
+
+///....////...////
+
+
+test("POST /api/auth/verify-email should reject already used OTP", async () => {
+
+    const testEmail = `used_otp_${Date.now()}@example.com`;
+
+    // 1. Create user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Used OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Get user ID
+    const userResult = await pool.query(
+        "SELECT id FROM users WHERE email = $1",
+        [testEmail]
+    );
+
+    const testUserId = userResult.rows[0].id;
+
+    // 3. Create OTP
+    const testOTP = "123456";
+    const otpHash = await bcrypt.hash(testOTP, 12);
+
+    await pool.query(
+        `UPDATE email_verification_otps
+         SET otp_hash = $1,
+             expires_at = NOW() + INTERVAL '5 minutes',
+             attempts = 0,
+             used_at = NOW() - INTERVAL '1 minute'
+         WHERE user_id = $2`,
+        [otpHash, testUserId]
+    );
+
+    // 4. Submit already-used OTP
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: testOTP
+        });
+
+    // 5. Check response
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("This OTP has already been used");
+});
+
+
+///.....///
+test("POST /api/auth/verify-email should reject when OTP is not found", async () => {
+
+    const testEmail = `no_otp_${Date.now()}@example.com`;
+
+    // Create user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "No OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // Remove OTP record
+    await pool.query(
+        `DELETE FROM email_verification_otps
+         WHERE user_id = (
+             SELECT id FROM users WHERE email = $1
+         )`,
+        [testEmail]
+    );
+
+    // Try to verify
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: "123456"
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe(
+        "OTP not found. Please request a new OTP."
+    );
+});
+
+
+test("POST /api/auth/verify-email should reject when OTP is not found", async () => {
+
+    const testEmail = `no_otp_${Date.now()}@example.com`;
+
+    // Create user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "No OTP Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // Remove OTP record
+    await pool.query(
+        `DELETE FROM email_verification_otps
+         WHERE user_id = (
+             SELECT id FROM users WHERE email = $1
+         )`,
+        [testEmail]
+    );
+
+    // Try to verify
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: "123456"
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe(
+        "OTP not found. Please request a new OTP."
+    );
+});
+
+test("POST /api/auth/verify-email should reject already verified email", async () => {
+
+    const testEmail = `already_verified_${Date.now()}@example.com`;
+
+    // 1. Create user
+    const userResponse = await request(app)
+        .post("/api/auth/signup")
+        .send({
+            name: "Already Verified Test",
+            email: testEmail,
+            password: "TestPassword123"
+        });
+
+    expect(userResponse.statusCode).toBe(201);
+
+    // 2. Mark email as verified
+    await pool.query(
+        `UPDATE users
+         SET email_verified = TRUE
+         WHERE email = $1`,
+        [testEmail]
+    );
+
+    // 3. Try verification again
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: testEmail,
+            otp: "123456"
+        });
+
+    // 4. Check response
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe("Email is already verified");
+});
+
+
+test("POST /api/auth/verify-email should reject non-numeric OTP", async () => {
+
+    const response = await request(app)
+        .post("/api/auth/verify-email")
+        .send({
+            email: "test@example.com",
+            otp: "abcdef"
+        });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.body.message).toBe(
+        "OTP must be a 6-digit number"
+    );
 });
 // ADD THIS AT THE END
 afterAll(async () => {

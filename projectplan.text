@@ -138,3 +138,17 @@ Hamara development roadmap
 8. Todo CRUD dashboard
 9. Protected routes
 10. Frontend deployment
+
+ google  authentication  System flow
+ 
+Google Token Verification
+         ↓
+Find or Create User
+         ↓
+Generate JWT
+         ↓
+Save Refresh Token
+         ↓
+Set HTTP-only Cookie
+         ↓
+Send JSON Response

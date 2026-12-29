@@ -32,6 +32,10 @@ app.use(cookieParser());
 
 // Environment Configuration
 process.env.NODE_ENV = process.env.NODE_ENV || "development";
+app.use((req, res, next) => {
+    console.log("REQUEST RECEIVED:", req.method, req.url);
+    next();
+});
 
 // ================================
 // 2. Import Routes
