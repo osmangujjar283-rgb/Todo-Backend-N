@@ -36,7 +36,7 @@ CREATE TABLE email_verification_tokens (
 );
 
 
-///...///
+-- OTP verification table
 CREATE TABLE email_verification_otps (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
